@@ -103,6 +103,12 @@ button.star.on{background:#f5b301;border-color:#f5b301;color:#3a2a00}
   <button class="primary" id="start" style="width:100%;padding:14px">Bắt đầu làm bài</button>
   <details class="card pick"><summary>Chọn phần ôn tập <span id="secN"></span></summary><div class="tools"><button class="sm" id="selAll">Chọn tất cả</button><button class="sm" id="selNone">Bỏ chọn tất cả</button></div><div class="secs" id="secs"></div></details>
   <p class="stat" id="stat"></p>
+  <div class="row" style="margin-top:8px">
+    <button class="sm" id="expBtn">⬇ Xuất tiến độ</button>
+    <button class="sm" id="impBtn">⬆ Nhập tiến độ</button>
+    <input type="file" id="impFile" accept="application/json,.json" style="display:none">
+  </div>
+  <p class="stat">Xuất ra file để chuyển tiến độ (kể cả bài đang làm dở) sang máy/trình duyệt khác.</p>
 </div>
 
 <div id="quiz" class="hide">
@@ -2183,6 +2189,35 @@ function times(){
 
 function show(id){ ['setup','quiz','result'].forEach(x=>$(x).classList.toggle('hide',x!==id)); window.scrollTo(0,0); }
 
+// ----- Lưu/khôi phục bài đang làm dở -----
+const SESSION_KEY='xhh_session';
+function saveSession(){
+  try{
+    if(!pool.length){ localStorage.removeItem(SESSION_KEY); return; }
+    localStorage.setItem(SESSION_KEY, JSON.stringify({
+      cur, instant,
+      qs: pool.map(q=>({id:q.id, order:q.order, pick:q.pick}))
+    }));
+  }catch(e){}
+}
+function clearSession(){ try{ localStorage.removeItem(SESSION_KEY); }catch(e){} }
+function restoreSession(){
+  try{
+    const d=JSON.parse(localStorage.getItem(SESSION_KEY)||'null');
+    if(!d||!d.qs||!d.qs.length) return false;
+    const list=[];
+    for(const r of d.qs){
+      const [si,qi]=r.id.split('-').map(Number);
+      const q=DATA[si]&&DATA[si].questions[qi];
+      if(!q) return false;
+      list.push({...q, sec:si, id:r.id, no:q.n??(qi+1), order:r.order, pick:r.pick});
+    }
+    pool=list; cur=Math.min(d.cur||0,pool.length-1); instant=!!d.instant;
+    show('quiz'); render();
+    return true;
+  }catch(e){ return false; }
+}
+
 // ----- Bắt đầu -----
 function build(){
   let all=eligible();
@@ -2195,7 +2230,7 @@ function build(){
   });
 }
 function begin(list){
-  pool=list; cur=0; instant=$('instant').checked; hintsOn=$('hints').checked; try{localStorage.setItem('xhh_hints',hintsOn?'1':'0');}catch(e){} show('quiz'); render();
+  pool=list; cur=0; instant=$('instant').checked; hintsOn=$('hints').checked; try{localStorage.setItem('xhh_hints',hintsOn?'1':'0');}catch(e){} show('quiz'); render(); saveSession();
 }
 $('start').onclick=()=>begin(build());
 
@@ -2246,7 +2281,7 @@ function choose(oi){
   if(instant && q.pick!==null) return;
   q.pick=oi;
   if(instant) record([q]);
-  paint(); updateLive();
+  paint(); updateLive(); saveSession();
 }
 function updateLive(){
   const done=pool.filter(q=>q.pick!==null).length;
@@ -2255,17 +2290,18 @@ function updateLive(){
     $('live').textContent=`Đúng ${ok}/${done}`;
   } else $('live').textContent=`Đã trả lời ${done}/${pool.length}`;
 }
-$('prev').onclick=()=>{ if(cur>0){cur--;render();} };
+$('prev').onclick=()=>{ if(cur>0){cur--;render();saveSession();} };
 $('next').onclick=()=>{
-  if(cur<pool.length-1){cur++;render();return;}
+  if(cur<pool.length-1){cur++;render();saveSession();return;}
   const left=pool.filter(q=>q.pick===null).length;
   if(left && !confirm(`Bạn còn ${left} câu chưa trả lời. Vẫn nộp bài?`)) return;
   finish();
 };
-$('quit').onclick=()=>{ if(confirm('Thoát và bỏ bài đang làm?')) {refreshCount();show('setup');} };
+$('quit').onclick=()=>{ if(confirm('Thoát và bỏ bài đang làm?')) {clearSession();refreshCount();show('setup');} };
 
 // ----- Kết quả -----
 function finish(){
+  clearSession();
   if(!instant) record(pool.filter(q=>q.pick!==null));
   const ok=pool.filter(q=>q.pick===q.a).length, n=pool.length;
   const pct=Math.round(ok/n*100);
@@ -2293,6 +2329,31 @@ $('retryWrong').onclick=()=>{
 };
 $('again').onclick=()=>begin(build());
 $('home').onclick=()=>{refreshCount();show('setup');};
+// ----- Xuất / nhập tiến độ -----
+$('expBtn').onclick=()=>{
+  const data={};
+  try{ for(let i=0;i<localStorage.length;i++){ const k=localStorage.key(i); if(k&&k.startsWith('xhh_')) data[k]=localStorage.getItem(k); } }catch(e){}
+  const blob=new Blob([JSON.stringify({app:'xhh',v:1,data},null,1)],{type:'application/json'});
+  const a=document.createElement('a'); a.href=URL.createObjectURL(blob);
+  a.download='tien-do-xhh-'+new Date().toISOString().slice(0,10)+'.json';
+  document.body.appendChild(a); a.click(); a.remove(); setTimeout(()=>URL.revokeObjectURL(a.href),1000);
+};
+$('impBtn').onclick=()=>$('impFile').click();
+$('impFile').onchange=e=>{
+  const f=e.target.files[0]; if(!f) return;
+  const r=new FileReader();
+  r.onload=()=>{
+    try{
+      const d=JSON.parse(r.result);
+      if(!d||d.app!=='xhh'||!d.data) throw 0;
+      if(!confirm('Nhập tiến độ sẽ GHI ĐÈ tiến độ hiện có trên trình duyệt này. Tiếp tục?')) return;
+      Object.keys(d.data).forEach(k=>{ if(k.startsWith('xhh_')) localStorage.setItem(k,d.data[k]); });
+      location.reload();
+    }catch(err){ alert('File không hợp lệ.'); }
+  };
+  r.readAsText(f); e.target.value='';
+};
+restoreSession();
 </script>
 </body>
 </html>
