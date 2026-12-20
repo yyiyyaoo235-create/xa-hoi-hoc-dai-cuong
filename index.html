@@ -96,6 +96,7 @@ button.star.on{background:#f5b301;border-color:#f5b301;color:#3a2a00}
       <div class="row">Số câu: <select id="count"></select></div>
       <label class="opt"><input type="checkbox" id="shufQ" checked> Trộn thứ tự câu hỏi</label>
       <label class="opt"><input type="checkbox" id="shufO"> Trộn thứ tự đáp án A–D</label>
+      <label class="opt"><input type="checkbox" id="hints" checked> Hiện gợi nhớ trong ngoặc sau tên người nước ngoài (tắt = tự kiểm tra, không bị lộ gợi ý)</label>
       <label class="opt"><input type="checkbox" id="instant" checked> Hiện đáp án đúng ngay sau mỗi câu (tắt = chế độ thi thử, xem kết quả ở cuối)</label>
     </div>
   </div>
@@ -1931,6 +1932,126 @@ const TIPS = {
 "36-38": "Vị thế nút thắt: nhiều cơ hội và làm mạng mạnh hơn.",
 "36-39": "Xã hội = quá trình tạo và duy trì qua tương tác liên tục."
 };
+// ===== Gợi nhớ tên người nước ngoài (mở ngoặc sau tên) =====
+// Mỗi dòng: [các cách viết, cách nhau bằng |, "cách đọc kiểu Việt: từ khóa gắn với tên"]
+const HINTS=[
+['Auguste Comte|Comte','Công-tơ: đo đếm như công-tơ điện = thực chứng'],
+['Karl Marx|Marx','Mác: giai cấp, xung đột, giá trị thặng dư'],
+['Friedrich Engels|F. Engels|Engels','Ăng-ghen: bạn đồng hành của Mác'],
+['Herbert Spencer|Spencer','Xpen-xơ: xã hội như cơ thể, tiến hóa'],
+['Saint-Simon','Xanh Xi-mông: giai tầng sản xuất'],
+['Emile Durkheim|Émile Durkheim|Durkheim','Đuốc-kham: đuốc soi chuẩn mực, anomie'],
+['Max Weber|Weber','Vê-bơ: thấu hiểu hành động, quyền lực'],
+['Talcott Parsons|T. Parsons|Parsons','Pác-sần: quyền lực như tiền, cấu trúc-chức năng'],
+['Robert Merton|Merton','Mơ-tần: khoảng trống mục tiêu-phương tiện'],
+['George Herbert Mead|G.H. Mead|Mead','Mít: nhân cách 3 bước, bắt chước-đóng vai-trò chơi'],
+['Herbert Blumer|Blumer','Blu-mơ: ý nghĩa sinh ra từ tương tác'],
+['Erving Goffman|Goffman','Gốp-mần: góp mặt, tương tác mặt đối mặt'],
+['Harold Garfinkel|Garfinkel','Gạc-phin-kồ: phá quy tắc ngầm'],
+['Charles Horton Cooley|Cooley','Cu-li soi gương: cái tôi trong gương'],
+['George Simmel|Simmel','Xim-mồ: các nút (node), xung đột vạch ranh giới nhóm'],
+['Robert Park|Park','Pác: trường phái Chicago, tranh giành địa vị'],
+['Pierre Bourdieu|Bourdieu','Bua-đi-ơ: bùa nếp nghĩ, habitus và Trường'],
+['Anthony Giddens|Giddens','Ghi-đần: quyền lực là làm sự việc khác đi'],
+['Michel Foucault|Foucault','Phu-cô: quyền lực gắn với tri thức'],
+['Juergen Habermas|Habermas','Ha-bơ-mát: phê phán kép, Frankfurt'],
+['Herbert Marcuse|Marcuse','Mác-cu-dơ: con người một chiều'],
+['Erick Fromm|Fromm','Phrom: lý thuyết phê phán, Frankfurt'],
+['Frankfurt','Phrăng-phuốc: tinh thần phê phán'],
+['John Macionis|Macionis','Mê-si-ô-nít: phân tầng xã hội'],
+['David Popenoe|Popenoe','Pốp-pơ-nô: quyền lực là điều khiển người khác'],
+['James Henslin|Henslin','Hen-xlin: kiểm soát xã hội, Self'],
+['Ferdinand Tönnies|Tönnies','Tơn-nít: Cộng đồng đối lập Xã hội'],
+['Vilfredo Pareto|Pareto','Pa-rê-tô: nhóm tinh hoa thay nhau'],
+['Sorokin','Xô-rô-kin: kênh dọc như mạch máu'],
+['Tocqueville','Tốc-vin: phi vô sản hóa, trung lưu'],
+['Stephen Lukes|Lukes','Lu-cơ-xơ: quyền lực ba chiều'],
+['Dahrendorf','Đa-ren-đoóp: 3 nguồn xung đột'],
+['Alain Touraine|Touraine','Tu-ren: xung đột là tất yếu'],
+['Wright Mills|Mills','Mil: nhóm tinh hoa-quyền lực'],
+['Kurt Lewin|Lewin','Lê-vin: đổi cả nhóm dễ hơn đổi cá nhân'],
+['Leon Festinger|Festinger','Phét-xtin-gơ: so sánh xã hội'],
+['Robert Bales|Bales','Bây-lơ: vai trò chức năng trong nhóm nhỏ'],
+['Serge Moscovici|Moscovici','Mốt-cô-vi-xi: thiểu số kiên định tạo đổi mới'],
+['Henri Tajfel|Tajfel','Tai-phồ: bản sắc xã hội'],
+['George Homans|Homans','Hô-mần: trao đổi xã hội, mệnh đề thành công'],
+['Peter Blau|Blau','Bờ-lau: trao đổi qua lại, nghĩa vụ đối ứng'],
+['Moreno','Mô-rê-nô: hỏi "thích ngồi cạnh ai"'],
+['Granovetter','Gra-nô-vét-tơ: sức mạnh của liên kết yếu'],
+['Robin Dunbar|Dunbar','Đần-ba: số 150 mối quan hệ'],
+['Fukuyama','Phu-cu-ya-ma: mạng lỏng, chồng lấn hiệu quả hơn'],
+['Putnam','Pút-nam: vốn xã hội, liên kết mạnh'],
+['Sigmund Freud|Freud','Phờ-roi: Id, Ego, Superego'],
+['Robert Erikson','Ê-rích-xơn (Robert): di động xã hội, The Constant Flux'],
+['Erik Erikson|Erikson','Ê-rích-xơn: 8 chặng tâm lý'],
+['Lawrence Kohlberg|Kohlberg','Côn-bớc: 3 mức đạo đức'],
+['B. Skinner|Skinner','Xkin-nơ: củng cố, thưởng-phạt'],
+['Joseph.H.Fichter|Joseph Fichter|Fichter','Phích-tơ: xã hội hóa khách quan và chủ quan'],
+['Andreeva','An-đrê-ê-va: xã hội hóa theo lao động, trước-trong-sau'],
+['Ralph Linton|Linton','Lin-tơn: vị thế là chỗ ngồi, vai trò là việc làm'],
+['John Hagan|Hagan','Hây-gần: 3 chiều cạnh của lệch chuẩn'],
+['Howard Becker|Becker','Bếch-cơ: thuyết dán nhãn'],
+['Cesare Lombroso|Lombroso','Lôm-brô-dô: hình thể liên quan tội phạm'],
+['William Sheldon|Sheldon','Seo-đần: 3 thể trạng, cơ bắp dễ phạm tội'],
+['E. Kretschmer|Kretschmer','Cret-xmơ: bản năng bên trong, bất biến'],
+['Zimbardo','Dim-ba-đô: thí nghiệm cai tù-tù nhân'],
+['Mintzberg','Min-dơ-bơg: các phương thức điều phối'],
+['Perrow','Pê-rô: mục đích của nhóm thắng thế'],
+['March và Simon','Ma-ch và Xai-mần: chỉ cá nhân mới có mục đích'],
+['Hirschmann','Hơ-sơ-man: Exit-Voice-Loyalty, rời bỏ-lên tiếng-trung thành'],
+['Friedmann','Phri-man: nông thôn tình cảm, thành phố kỹ thuật'],
+['Lasswell','Lát-oen: ai được gì, khi nào, thế nào'],
+['Aristotle|Aristote','A-ri-xtốt: thành bang, trung lưu giữ ổn định'],
+['Platon','Pla-tông: thực thể thống nhất, chung vui buồn'],
+['Hegel','Hê-ghen: phép biện chứng'],
+['Montesquieu','Mông-tét-ki-ơ: tập tục khác luật'],
+['Berger và Luckman','Bơ-gơ và Lúc-man: ngoại hóa, khách thể hóa, nội hóa'],
+['T. Bilton|T.Bilton|Bilton','Bin-tơn: nhà trường truyền kỹ năng, tri thức'],
+['J. Charon|Charon','Sa-rông: tương tác là hành động qua lại'],
+['James Zanden|Zanden','Dan-đần: ảnh hưởng qua lại của hành vi'],
+['Laurence A. Basirico|Basirico','Ba-xi-ri-cô: của cải, uy tín, quyền lực'],
+['Barkan','Ba-kần: chức năng của tôn giáo'],
+['Brinkerhoff, White, và Ortega','Brin-cơ-hóp, Oai, Oọc-tê-ga: tương tác xã hội'],
+['Basirico, Cashion, và Eshleman','Ba-xi-ri-cô, Ca-sần, E-sơ-lơ-men: vi, trung, vĩ mô'],
+['Allan Johnson','Giôn-xơn: kiểm soát xã hội'],
+['John Goldthorpe|Goldthorpe','Gôn-thốp: cùng Erikson viết The Constant Flux'],
+['Turner','Tơ-nơ: cơ hội, phần thưởng, quyền lực'],
+['Akoun và Ansart|Ankoun và Ansart','A-cun và An-xa: vai trò là cập nhật quyền-nghĩa vụ của vị thế'],
+['Rocheblave-Spenlé','Rốt-sơ-bláp Xpen-lê: vai trò là sự thỏa hiệp'],
+['Chapuis và Thomas','Sa-pui và Tô-mát: vai trò, tâm tính, giá trị văn hóa'],
+['Bennet và Sheats','Ben-nét và Sít: vai trò hòa giải trong nhóm'],
+['Orfali','Or-pha-li: định nghĩa nhóm xã hội'],
+['Daniel Silver','Xin-vơ: tự nhận định qua tương tác'],
+['Lawrence và Lorsch','Lo-rần và Lo-sơ: chia nhỏ chức năng càng khó điều phối'],
+['Bouazizi','Bu-a-di-di: tự thiêu, bùng cách mạng'],
+['Maisonneuve','Mê-dông-nơ-vơ: vai trò ở cấp độ cá nhân'],
+['Bernard','Bơ-nát: cân bằng đóng góp và được hưởng'],
+['Lévi-Strauss','Lê-vi Xtrốt: cấu trúc luận trong nhân học'],
+['Paul Ricœur','Ri-cơ: truyền thống khác tập tục'],
+['Gemeinschaft','Gờ-mai-n-sáp: Cộng đồng, ấm tình cảm'],
+['Gesellschaft','Gờ-dê-lơ-sáp: Xã hội, lạnh, toan tính'],
+['Anomie|anomie','a-nô-mi: a = không, nomos = luật'],
+['Habitus|habitus','ha-bi-tút: gần như habit, nếp nghĩ ngấm vào người'],
+['Verstehen','Phơ-sờ-tê-en: thấu hiểu'],
+];
+const HMAP={}, HRE=(()=>{const v=[];HINTS.forEach(([vs],i)=>vs.split('|').forEach(x=>{HMAP[x]=i;v.push(x);}));v.sort((a,b)=>b.length-a.length);
+  return new RegExp('(?<![\\p{L}\\p{N}])(?:'+v.map(x=>x.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')).join('|')+')(?![\\p{L}\\p{N}])','gu');})();
+let hintsOn=true;
+try{ hintsOn = localStorage.getItem('xhh_hints')!=='0'; }catch(e){}
+// Gắn gợi ý sau mỗi tên (chỉ lần đầu xuất hiện của mỗi tên trong một đoạn văn).
+function H(s,force){
+  if(!s || !(hintsOn||force)) return s;
+  const seen={}; let out='', last=0, m; HRE.lastIndex=0;
+  while((m=HRE.exec(s))){
+    const k=HMAP[m[0]]; if(seen[k]) continue; seen[k]=1;
+    const e=m.index+m[0].length, h=HINTS[k][1], before=s.slice(0,m.index), after=s.slice(e);
+    const depth=(before.match(/\(/g)||[]).length-(before.match(/\)/g)||[]).length;
+    if(after.startsWith(' (')){ out+=s.slice(last,e)+' ('+h+'; '; last=e+2; }
+    else if(depth>0){ out+=s.slice(last,e)+' — '+h; last=e; }
+    else { out+=s.slice(last,e)+' ('+h+')'; last=e; }
+  }
+  return out+s.slice(last);
+}
 const $ = id => document.getElementById(id);
 const LET = ['A','B','C','D'];
 let pool = [], cur = 0, instant = true;
@@ -1990,12 +2111,13 @@ $('starBtn').onclick=()=>{
 function shuffle(a){ a=a.slice(); for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]];} return a; }
 
 // ----- Màn hình chọn -----
+$('hints').checked=hintsOn;
 $('sub').textContent=`${DATA.reduce((n,s)=>n+s.questions.length,0)} câu · ${DATA.length} phần · có đáp án và phản hồi ngay sau mỗi câu`;
 let lastG=null;
 DATA.forEach((s,i)=>{
   if(s.g && s.g!==lastG){ const gh=document.createElement('div'); gh.className='grp'; gh.textContent=s.g; $('secs').appendChild(gh); lastG=s.g; }
   const d=document.createElement('label'); d.className='sec on';
-  d.innerHTML=`<input type="checkbox" value="${i}" checked><span class="nm">${i+1}. ${s.title}</span><small data-i="${i}"></small>`;
+  d.innerHTML=`<input type="checkbox" value="${i}" checked><span class="nm">${i+1}. ${H(s.title,true)}</span><small data-i="${i}"></small>`;
   d.querySelector('input').onchange=e=>{d.classList.toggle('on',e.target.checked);refreshCount();};
   $('secs').appendChild(d);
 });
@@ -2073,7 +2195,7 @@ function build(){
   });
 }
 function begin(list){
-  pool=list; cur=0; instant=$('instant').checked; show('quiz'); render();
+  pool=list; cur=0; instant=$('instant').checked; hintsOn=$('hints').checked; try{localStorage.setItem('xhh_hints',hintsOn?'1':'0');}catch(e){} show('quiz'); render();
 }
 $('start').onclick=()=>begin(build());
 
@@ -2083,12 +2205,12 @@ function render(){
   $('where').textContent=`Câu ${cur+1} / ${pool.length}`;
   $('pb').style.width=((cur+1)/pool.length*100)+'%';
   $('tag').textContent=`Phần ${q.sec+1} · câu ${q.no}`;
-  $('qtext').textContent=q.q;
+  $('qtext').textContent=H(q.q);
   const box=$('answers'); box.innerHTML='';
   q.order.forEach((oi,pos)=>{
     const b=document.createElement('button'); b.className='ans';
     b.innerHTML=`<span class="k">${LET[pos]}</span><span></span>`;
-    b.lastChild.textContent=q.o[oi];
+    b.lastChild.textContent=H(q.o[oi]);
     b.onclick=()=>choose(oi);
     b.dataset.oi=oi; box.appendChild(b);
   });
@@ -2155,10 +2277,10 @@ function finish(){
   if(!wrong.length) rv.textContent='Bạn trả lời đúng tất cả. Xuất sắc!';
   wrong.forEach(q=>{
     const d=document.createElement('div'); d.className='rev';
-    const p=document.createElement('p'); p.innerHTML='<b></b>'; p.firstChild.textContent=`Phần ${q.sec+1} · câu ${q.no}: ${q.q}`;
+    const p=document.createElement('p'); p.innerHTML='<b></b>'; p.firstChild.textContent=`Phần ${q.sec+1} · câu ${q.no}: ${H(q.q)}`;
     const y=document.createElement('p'); y.className='r';
-    y.textContent='Bạn chọn: '+(q.pick===null?'(bỏ trống)':q.o[q.pick]);
-    const c=document.createElement('p'); c.className='c'; c.textContent='Đáp án đúng: '+q.o[q.a];
+    y.textContent='Bạn chọn: '+(q.pick===null?'(bỏ trống)':H(q.o[q.pick]));
+    const c=document.createElement('p'); c.className='c'; c.textContent='Đáp án đúng: '+H(q.o[q.a]);
     d.append(p,y,c);
     if(TIPS[q.id]){ const t=document.createElement('p'); t.className='tip'; t.textContent=(/^([0-9]|1[0-4])-/.test(q.id)?'💡 Giải thích: ':'💡 Mẹo nhớ: ')+TIPS[q.id]; d.appendChild(t); }
     rv.appendChild(d);
