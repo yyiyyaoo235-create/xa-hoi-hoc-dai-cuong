@@ -79,6 +79,8 @@ button.star.on{background:#f5b301;border-color:#f5b301;color:#3a2a00}
 #grid button{padding:6px 0;border-width:1px;border-color:var(--line)}
 #grid button.done{background:var(--sel);border-color:var(--accent)}
 #grid button.cur{outline:2px solid var(--ink)}
+.tip h4{margin:12px 0 4px;font-size:.95rem}.tip ul{margin:0;padding-left:20px}.tip li{margin-bottom:4px}.tip p{margin:6px 0}
+html:fullscreen{background:var(--bg);overflow-y:auto}
 </style>
 </head>
 <body>
@@ -106,7 +108,7 @@ button.star.on{background:#f5b301;border-color:#f5b301;color:#3a2a00}
       <label class="opt"><input type="checkbox" id="instant" checked> Hiện đáp án đúng ngay sau mỗi câu (tắt = chế độ thi thử, xem kết quả ở cuối)</label>
     </div>
   </div>
-  <div class="card"><h2>Thi thử: 60 câu trong 60 phút</h2><p class="stat">Đề rút từ các phần đang chọn, không lặp câu với đề trước. Đáp án và giải thích hiện sau khi nộp.</p><button class="primary" id="examBtn">Tạo đề mới và bắt đầu</button> <span class="stat" id="examInfo"></span></div>
+  <div class="card"><h2>Thi thử: 60 câu trong 60 phút</h2><p class="stat">Đề rút từ các phần đang chọn, câu đã làm đúng không ra lại cho đến khi hết vòng; câu sai được lồng vào các đề sau. Đáp án và giải thích hiện sau khi nộp.</p><button class="primary" id="examBtn">Tạo đề mới và bắt đầu</button> <span class="stat" id="examInfo"></span></div>
   <button class="primary" id="start" style="width:100%;padding:14px">Bắt đầu làm bài</button>
   <details class="card pick"><summary>Chọn phần ôn tập <span id="secN"></span></summary><div class="tools"><button class="sm" id="selAll">Chọn tất cả</button><button class="sm" id="selNone">Bỏ chọn tất cả</button></div><div class="secs" id="secs"></div></details>
   <p class="stat" id="stat"></p>
@@ -2095,7 +2097,24 @@ function loadTimes(){
   saveTimes(t); return t;
 }
 function saveTimes(t){ try{ localStorage.setItem('xhh_times', JSON.stringify(t)); }catch(e){} }
+function loadCycle(){
+  try{ const c=JSON.parse(localStorage.getItem('xhh_cycle')); if(c) return c; }catch(e){}
+  const c={}, st=load(); for(const id in st) if(st[id]===1) c[id]=1;
+  saveCycle(c); return c;
+}
+function saveCycle(c){ try{ localStorage.setItem('xhh_cycle',JSON.stringify(c)); }catch(e){} }
+const qkey=q=>q.q.toLowerCase().replace(/\s+/g,' ').trim()+'|'+q.o.map(x=>x.toLowerCase().trim()).sort().join('|');
+// các câu chưa làm đúng trong các phần đã chọn; hết sạch thì bắt đầu vòng mới
+function remaining(){
+  const c=loadCycle(), all=[];
+  chosen().forEach(si=>DATA[si].questions.forEach((q,qi)=>all.push({...q,sec:si,id:si+'-'+qi,no:q.n??(qi+1),k:qkey(q)})));
+  const done=new Set(all.filter(q=>c[q.id]).map(q=>q.k));
+  let left=all.filter(q=>!done.has(q.k));
+  if(!left.length && all.length){ all.forEach(q=>delete c[q.id]); saveCycle(c); left=all; alert('Bạn đã làm đúng hết các câu trong phần đang chọn. Bắt đầu lại vòng mới.'); }
+  return left;
+}
 function record(qs){
+  const cy=loadCycle(); qs.forEach(q=>{ if(q.pick===q.a) cy[q.id]=1; else delete cy[q.id]; }); saveCycle(cy);
   const t=loadTimes(); qs.forEach(q=>{ t[q.id]=(t[q.id]||0)+1; }); saveTimes(t);
   const w=loadWrong(), st=load();
   qs.forEach(q=>{ const ok=q.pick===q.a; st[q.id]=ok?1:0; const e=w[q.id];
@@ -2141,6 +2160,7 @@ $('selNone').onclick=()=>setAll(false);
 function chosen(){ return [...document.querySelectorAll('#secs input:checked')].map(x=>+x.value); }
 function eligible(){
   const due=$('modeDue').checked, star=$('modeStar').checked, S=star?loadStar():null, w=$('modeWrong').checked||due ? loadWrong() : null, out=[];
+  if($('modeAll').checked) return remaining();
   chosen().forEach(si=>DATA[si].questions.forEach((q,qi)=>{
     const id=si+'-'+qi;
     if(S && !S[id]) return;
@@ -2284,46 +2304,92 @@ Mẹo: hỏi "ai đang nhìn?".`],
 function core(q){
   const head=(q.q+' '+q.o[q.a]).toLowerCase(), all=(q.q+' '+q.o.join(' ')).toLowerCase();
   let best=null,n=1;
-  CORE.forEach(([keys,text])=>{ const h=keys.filter(k=>all.includes(k)).length; if(h>n && keys.some(k=>head.includes(k))){best=text;n=h;} });
+  const weber=/weber|hành động|uy quyền|quyền lực|thủ lĩnh/.test(head);
+  CORE.forEach(([keys,text])=>{ const h=keys.filter(k=>all.includes(k)).length; if((keys.includes('duy lý')||keys.includes('uy quyền')) && !weber) return;
+    if(h>n && keys.some(k=>head.includes(k))){best=text;n=h;} });
   return best;
 }
+const GLOSS=`vai trò kỳ vọng|điều người khác MONG bạn làm|cả lớp mong lớp trưởng gương mẫu
+vai trò kì vọng|điều người khác MONG bạn làm|cả lớp mong lớp trưởng gương mẫu
+vai trò chủ quan|bạn TỰ NGHĨ mình phải làm, đã làm thế nào|"tôi thấy mình dạy hay"
+vai trò thực|kết quả làm thật, người thụ hưởng đánh giá|học sinh nhận xét cô dạy có dễ hiểu không
+vị thế gán|có sẵn, không cần cố gắng|giới tính, tuổi
+vị thế đạt|phải nỗ lực mới có|cử nhân
+vị thế then chốt|vị thế chi phối, quyết định các vị thế còn lại|nghề nghiệp
+xung đột vai|nhiều vai đòi hỏi ngược nhau|vừa phải đi làm vừa phải trông con
+căng thẳng vai|một vai có nhiều yêu cầu khó đáp ứng cùng lúc|cô giáo vừa nghiêm vừa gần gũi
+bắt chước|làm y theo, chưa hiểu ý nghĩa|bé vẫy tay theo mẹ
+đóng vai|nhập vào một người cụ thể|bé giả làm bác sĩ
+trò chơi|phối hợp nhiều vai theo luật|đá bóng
+di động ngang|đổi vị trí nhưng cùng tầng|chuyển dạy sang trường khác
+di động dọc|lên hoặc xuống tầng|nhân viên lên giám đốc
+liên thế hệ|so con với cha mẹ|bố làm ruộng, con làm kỹ sư
+trong thế hệ|so một người với chính họ trước đây|công nhân học lên thành quản lý
+đẳng cấp|tầng đóng, sinh ra đâu ở đó|Ấn Độ cổ
+giai cấp|nhóm phân theo quan hệ kinh tế, có thể đổi|chủ và công nhân
+phi chính thức|không văn bản, dựa vào ngầm hiểu và tình cảm|dư luận chê cười
+chính thức|có văn bản, quy định rõ|nội quy trường
+đoàn kết cơ học|gắn kết vì GIỐNG nhau|làng thuần nông
+đoàn kết hữu cơ|gắn kết vì KHÁC nhau nên cần nhau|thành phố phân công nhiều nghề
+định lượng|đo bằng con số, mẫu lớn|phát 500 bảng hỏi
+định tính|đào sâu ý nghĩa, ít người|phỏng vấn sâu
+thăm dò|tìm hiểu bước đầu vấn đề còn mới|hỏi thử vài người
+mô tả|trả lời "đang như thế nào"|tỷ lệ sinh viên đi làm thêm
+giải thích|trả lời "vì sao"|vì sao sinh viên đi làm thêm
+cấu trúc chức năng|xem mỗi bộ phận giúp xã hội ổn định ra sao|trường học truyền chuẩn mực
+lý thuyết xung đột|xem ai được, ai mất, tranh giành gì|học phí cao loại người nghèo
+tương tác biểu trưng|xem người ta gán ý nghĩa gì khi giao tiếp|nhẫn cưới nghĩa là đã kết hôn
+trao đổi|tương tác dựa trên cân lợi ích và chi phí|giúp bạn để được giúp lại
+uy quyền truyền thống|phục tùng vì xưa nay vẫn thế|cha truyền con nối
+hợp pháp|phục tùng theo luật và chức vụ|hiệu trưởng ra quyết định`.split('\n').map(x=>x.split('|'));
+function distinguish(q){
+  const out=[];
+  q.order.forEach((oi,pos)=>{
+    const t=q.o[oi].toLowerCase(), g=GLOSS.find(x=>t.includes(x[0]));
+    if(g && t.length<70) out.push(`${LET[pos]}. ${q.o[oi].replace(/\.$/,'')} ${oi===q.a?'✅':'✗'}\nLà ${g[1]}. Ví dụ: ${g[2]}.`);
+  });
+  return out.length>1?out:[];
+}
+const FULL={"0-4": "Kỹ năng xã hội gốc (nói, hiểu người khác) phải có trước thì sau này mới xây tiếp được, giống móng nhà. Trung niên, tuổi già chỉ bổ sung vai mới.", "0-5": "\"Củng cố\" = làm cho muốn lặp lại. Được khen, được điểm cao thì làm tiếp. Bị lên án hay đau thì tránh; không có gì xảy ra thì dần bỏ.", "0-8": "Từ khóa \"sao chụp\": làm y hệt mà chưa cần hiểu. Đóng vai là đã hiểu mình đang là ai (mẹ, bác sĩ).", "0-10": "Muốn thấy cả \"tôi muốn\" (chủ động), \"người ta mong tôi\" (bị động) và \"cả đội\" (chúng ta) thì phải chơi theo luật với nhiều người, tức giai đoạn trò chơi.", "0-11": "Cái nó = bản năng (đói, muốn ngay). Cái tôi = người cân nhắc. Cái siêu tôi = lương tâm. \"Sinh học, vô thức\" chỉ có thể là Cái nó.", "0-12": "Siêu tôi như giám thị trong đầu: xét việc đó đúng hay sai trước khi cho làm, nên là kiểm duyệt. \"Thỏa mãn\" là của Cái nó, \"thực tiễn\" là của Cái tôi.", "0-14": "Đi vệ sinh đúng chỗ = học nín và thả, gắn với hậu môn. Môi miệng là giai đoạn bú.", "0-15": "Tiềm ẩn = ham muốn \"ngủ yên\", trẻ lo học và kết bạn: sau giai đoạn dương vật (3-5 tuổi), tức từ khoảng 5 tuổi đến vị thành niên.", "0-22": "Erikson: trung niên hỏi \"mình tạo được gì cho đời sau?\". Làm được là sáng tạo, không là ngừng trệ. Cao niên thì hỏi \"đời mình trọn vẹn hay thất vọng?\".", "0-32": "Cái tôi là trọng tài giữa bản năng và lương tâm, phải xét hoàn cảnh thật: đói trong lớp thì đợi ra chơi. Đó là thực tiễn.", "0-33": "Chọn nghề = trả lời \"tôi là ai, làm gì?\". Đó là khủng hoảng bản sắc và vai trò ở tuổi vị thành niên. \"Gắn bó, cô lập\" là chuyện yêu đương khi mới trưởng thành.", "0-35": "Đây là lúc trẻ chú ý giới tính, gắn bó với cha mẹ khác giới, rồi bắt chước cha mẹ cùng giới nên hình thành Siêu tôi. Bú mẹ thuộc môi miệng, đại tiện thuộc hậu môn.", "0-45": "Ở giai đoạn dương vật, trẻ đồng nhất với cha mẹ và \"nuốt\" luôn quy tắc của họ vào trong, thành lương tâm.", "0-51": "Mới trưởng thành có hai việc: yêu (gắn bó) và làm. Các đáp án còn lại là việc của trẻ nhỏ.", "0-54": "Đây là giai đoạn cuối của Freud, sau tiềm ẩn: từ dậy thì đến trưởng thành, hướng tới quan hệ với người khác.", "0-67": "Có Siêu tôi là có \"cảnh sát trong đầu\": không ai nhìn vẫn không lấy đồ của bạn. Đó là đạo đức và tự kiểm soát.", "0-68": "Tập luyện để giỏi = chăm chỉ; không làm nổi = kém cỏi. Cứ thấy nỗ lực, thành tích, kỹ năng thì chọn cặp này.", "0-70": "Đi học là lúc trẻ tiếp thu có mục tiêu, có chương trình. Trước đó chủ yếu bắt chước tự nhiên.", "0-72": "Tình cảm mãnh liệt với cha mẹ lắng xuống, đổi thành kính trọng: đúng nghĩa \"tiềm ẩn\", ham muốn được giấu đi.", "0-76": "\"Me\" là tôi trong mắt người khác: biết mọi người mong gì và làm theo. Sáng tạo, tự phát là \"I\".", "1-6": "Cooley gắn với \"cái tôi trong gương\" và cuốn \"Bản tính con người và trật tự xã hội\". Fichter nói về quan niệm chủ quan, khách quan; Kohlberg nói về đạo đức.", "1-14": "\"Hậu\" = vượt lên trên luật: biết luật khác lẽ phải, và có nguyên tắc riêng như quyền sống, công bằng.", "1-16": "Lý do là \"vì luật, vì bổn phận\" thì là quy ước. Vì sợ phạt là tiền quy ước; vì tự thấy công bằng, dù luật không buộc, là hậu quy ước.", "1-18": "Kohlberg nghiên cứu chủ yếu nam giới phương Tây rồi áp cho tất cả, nên bị chê bỏ qua khác biệt giới và văn hóa.", "1-21": "\"Khách quan\" nhìn từ phía XÃ HỘI: xã hội dạy bạn vai. \"Chủ quan\" nhìn từ phía BẠN: bạn nhập vào xã hội.", "1-22": "Học cách làm giống mọi người để hòa vào nhóm là tiêu chuẩn hóa. Cá thể hóa là tạo nét riêng của mình.", "1-25": "Văn hóa không nằm trong gen nên không phải di truyền; phải học, đó là xã hội hóa.", "1-26": "Đặt tính mạng con người cao hơn quy định: hành động theo nguyên tắc đạo đức của mình, tức hậu quy ước.", "1-28": "Giai đoạn giữa là quy ước: hiểu người ta mong gì và giữ quy tắc. Tránh phạt là giai đoạn đầu; đặt lại luật là giai đoạn cuối.", "1-30": "Ba bước: (1) mình hình dung người khác thấy mình ra sao; (2) hình dung họ đánh giá thế nào; (3) sinh ra cảm xúc như xấu hổ, tự hào.", "1-32": "Ai làm hành động thì là chủ thể. \"Đối tượng\" là cái bị người ta nhìn, đánh giá.", "1-36": "\"Cá nhân nhập vào xã hội\" là nhìn từ phía người học nên là chủ quan. \"Xã hội truyền cho cá nhân\" mới là khách quan.", "1-38": "Người khác khen, mình thấy phản chiếu đó rồi tự hào: đúng cơ chế soi gương của Cooley.", "1-39": "\"Độc đáo\" = nét riêng, không giống ai, nên là cá thể hóa. Tiêu chuẩn hóa là làm cho giống nhau.", "1-40": "Quy ước hỏi \"luật bảo sao?\". Hậu quy ước hỏi \"luật đó có đúng đạo lý không?\".", "1-44": "Vâng lời để được thưởng là tính lợi cho mình, tức tiền quy ước. Chưa phải vì hiểu quy tắc chung.", "2-1": "Đứa trẻ tiếp xúc đầu tiên là người trong nhà, trước cả nhà trẻ hay bạn bè.", "2-4": "\"Tiểu\" là phần nhỏ của cái lớn: mỗi nhà có nếp riêng nhưng dựng trên văn hóa chung của xã hội.", "2-16": "Với thầy cô, cha mẹ, sếp đều có trên dưới. Chỉ với bạn ngang hàng mới bình đẳng.", "2-17": "Tuổi teen muốn tách khỏi cha mẹ và rất cần được bạn chấp nhận, nên bạn bè ảnh hưởng mạnh nhất.", "2-31": "Đề hỏi truyền đạt \"trong gia đình\" bằng cả lời và cử chỉ: là giáo dục gia đình.", "2-45": "Qua tivi, mạng, ta biết chuyện mình không trực tiếp trải qua: kinh nghiệm qua trung gian.", "3-3": "Durkheim: xã hội nào cũng có chuẩn mực thì cũng có người vượt. Lệch chuẩn còn giúp xã hội nhận rõ ranh giới, nên là bình thường.", "3-10": "Lombroso cho rằng nhìn hình dáng cơ thể đoán được tính cách phạm tội. Các đáp án kia là lý giải xã hội, không phải sinh học.", "3-11": "Sheldon: người cơ bắp ưa vận động, mạnh bạo nên dễ phạm tội nhất. Đây là quan điểm cũ, nay bị phê phán."};
 function explain(q){
   const at=i=>LET[q.order.indexOf(i)]+'. '+H(q.o[i]);
-  let t='✅ Đáp án đúng: '+at(q.a);
-  if(q.pick===null) t+='\n(Bạn bỏ trống)'; else if(q.pick!==q.a) t+='\n❌ Bạn chọn nhầm: '+at(q.pick);
-  if(TIPS[q.id]) t+='\n\n💡 Vì sao: '+TIPS[q.id];
-  const c=core(q); if(c) t+='\n\n🔑 Nắm bản chất\n'+c;
-  return t;
+  const el=(tag,text)=>{ const e=document.createElement(tag); e.textContent=text; return e; };
+  const box=document.createDocumentFragment();
+  box.append(el('b','Đáp án đúng: '+at(q.a)));
+  if(q.pick!==null && q.pick!==q.a) box.append(el('div','Bạn chọn nhầm: '+at(q.pick)));
+  if(q.pick===null) box.append(el('div','Bạn bỏ trống câu này.'));
+  if(FULL[q.id]){ box.append(el('h4','Hiểu bản chất'),el('div',FULL[q.id])); return box; }
+  if(TIPS[q.id]){
+    box.append(el('h4','Vì sao'));
+    const ul=document.createElement('ul');
+    TIPS[q.id].split(/(?<=[.!?])\s+(?=[A-ZÀ-ỸĐ"(])/).forEach(x=>ul.append(el('li',x)));
+    box.append(ul);
+  }
+  const d=distinguish(q);
+  if(d.length){ box.append(el('h4','Phân biệt các đáp án')); d.forEach(x=>box.append(el('p',x))); }
+  const c=core(q); if(c) box.append(el('h4','Nắm bản chất'),el('div',c));
+  return box;
 }
 
 // ----- Thi thử 60 câu / 60 phút, không lặp giữa các đề -----
-const USED_KEY='xhh_exam_used';
 let endAt=0, tick=null;
-const norm=q=>q.q.toLowerCase().replace(/\s+/g,' ').trim()+'|'+q.o.map(x=>x.toLowerCase().trim()).sort().join('|');
-function loadUsed(){ try{ return JSON.parse(localStorage.getItem(USED_KEY))||{keys:[],n:0}; }catch(e){ return {keys:[],n:0}; } }
-let usedMem=loadUsed();
-function examInfo(){ $('examInfo').textContent=usedMem.n?`Đã tạo ${usedMem.n} đề.`:''; }
+function examInfo(){
+  const c=loadCycle(), n=Object.keys(c).length, all=DATA.reduce((x,d)=>x+d.questions.length,0);
+  $('examInfo').textContent=`Vòng này đã làm đúng ${n}/${all} câu.`;
+}
 function buildExam(){
-  const uniq=new Map();
-  chosen().forEach(si=>DATA[si].questions.forEach((q,qi)=>{ const k=norm(q); if(!uniq.has(k)) uniq.set(k,{...q,sec:si,id:si+'-'+qi,no:q.n??(qi+1),k}); }));
-  let used=new Set(usedMem.keys);
-  const take=(list,n)=>{ // chia đều theo phần
-    const by={}; shuffle(list).forEach(q=>(by[q.sec]=by[q.sec]||[]).push(q));
-    const out=[]; while(out.length<n && Object.values(by).some(a=>a.length)) shuffle(Object.keys(by)).forEach(k=>{ if(out.length<n && by[k].length) out.push(by[k].pop()); });
-    return out;
-  };
-  let out=take([...uniq.values()].filter(q=>!used.has(q.k)),60);
-  const need=Math.min(60,uniq.size)-out.length;
-  if(need>0){
-    alert('Bạn đã làm gần hết câu trong các phần đang chọn. Bắt đầu vòng mới, câu cũ sẽ xuất hiện lại.');
-    const has=new Set(out.map(q=>q.k));
-    out=out.concat(take([...uniq.values()].filter(q=>!has.has(q.k)),need));
-    used=new Set();
-  }
-  out.forEach(q=>used.add(q.k));
-  usedMem={keys:[...used],n:usedMem.n+1};
-  try{ localStorage.setItem(USED_KEY,JSON.stringify(usedMem)); }catch(e){}
-  examInfo();
+  const st=load(), uniq=new Map();
+  remaining().forEach(q=>{ if(!uniq.has(q.k)||st[q.id]===0) uniq.set(q.k,q); });
+  const list=shuffle([...uniq.values()]), wrong=list.filter(q=>st[q.id]===0), fresh=list.filter(q=>st[q.id]!==0);
+  const by={}; fresh.forEach(q=>(by[q.sec]=by[q.sec]||[]).push(q));
+  const redo=wrong.slice(0,20), mix=[];
+  while(mix.length<60-redo.length && Object.values(by).some(x=>x.length)) shuffle(Object.keys(by)).forEach(k=>{ if(mix.length<60-redo.length && by[k].length) mix.push(by[k].pop()); });
+  const out=redo.concat(mix, wrong.slice(20)).slice(0,60);
+  // luôn đủ 60: bù từ các phần đang chọn, nếu vẫn thiếu thì lấy thêm phần khác
+  const have=new Set(out.map(q=>q.k));
+  const fill=ids=>{ if(out.length>=60) return; const more=[]; ids.forEach(si=>DATA[si].questions.forEach((q,qi)=>more.push({...q,sec:si,id:si+'-'+qi,no:q.n??(qi+1),k:qkey(q)})));
+    shuffle(more).forEach(q=>{ if(out.length<60&&!have.has(q.k)){ have.add(q.k); out.push(q); } }); };
+  fill(chosen()); fill(DATA.map((d,i)=>i));
   return shuffle(out).map(q=>({...q,order:$('shufO').checked&&!q.f?shuffle([0,1,2,3]):[0,1,2,3],pick:null}));
 }
 function stopTimer(){ clearInterval(tick); tick=null; }
@@ -2346,7 +2412,12 @@ function paintGrid(){
 function build(){
   let all=eligible();
   if($('shufQ').checked) all=shuffle(all);
-  all=all.slice(0,+$('count').value);
+  const n=+$('count').value;
+  if(n<all.length){
+    const st=load(), redo=shuffle(all.filter(q=>st[q.id]===0)).slice(0,Math.ceil(n/3)), has=new Set(redo.map(q=>q.id));
+    all=redo.concat(all.filter(q=>!has.has(q.id)&&st[q.id]!==0), all.filter(q=>!has.has(q.id)&&st[q.id]===0)).slice(0,n);
+    if($('shufQ').checked) all=shuffle(all);
+  }
   return all.map(q=>{
     let order=[0,1,2,3];
     if($('shufO').checked && !q.f) order=shuffle(order);
@@ -2383,7 +2454,7 @@ function paint(){
   const q=pool[cur], fb=$('fb');
   const btns=[...$('answers').children];
   fb.className='fb hide';
-  $('tip').textContent=instant&&q.pick!==null?explain(q):'';
+  $('tip').replaceChildren(); if(instant&&q.pick!==null) $('tip').append(explain(q));
   $('tip').classList.toggle('hide',!(instant && q.pick!==null));
   if(q.pick===null) { btns.forEach(b=>{b.disabled=false;b.classList.remove('ok','bad');}); return; }
   if(!instant){
@@ -2432,11 +2503,11 @@ let wasExam=false;
 function finish(){
   wasExam=!!endAt; stopTimer(); endAt=0;
   clearSession();
-  if(!instant) record(pool.filter(q=>q.pick!==null));
+  if(!instant) record(wasExam?pool:pool.filter(q=>q.pick!==null));
   const ok=pool.filter(q=>q.pick===q.a).length, n=pool.length;
   const pct=Math.round(ok/n*100);
   $('sc').textContent=`${ok}/${n}`;
-  $('scmsg').textContent=`${pct}% · `+(pct>=90?'Rất tốt!':pct>=70?'Khá tốt, ôn thêm các câu sai nhé.':pct>=50?'Cần ôn thêm.':'Hãy xem lại lý thuyết rồi làm lại.');
+  $('scmsg').textContent=`Điểm: ${(ok/n*10).toFixed(1).replace('.',',')}/10 · Đúng ${pct}% · Sai ${100-pct}% · `+(pct>=90?'Rất tốt!':pct>=70?'Khá tốt, ôn thêm các câu sai nhé.':pct>=50?'Cần ôn thêm.':'Hãy xem lại lý thuyết rồi làm lại.');
   const wrong=pool.filter(q=>q.pick!==q.a);
   $('retryWrong').classList.toggle('hide',!wrong.length);
   const rv=$('review'); rv.innerHTML='';
@@ -2448,7 +2519,7 @@ function finish(){
     y.textContent='Bạn chọn: '+(q.pick===null?'(bỏ trống)':H(q.o[q.pick]));
     const c=document.createElement('p'); c.className='c'; c.textContent='Đáp án đúng: '+H(q.o[q.a]);
     d.append(p,y,c);
-    const t=document.createElement('p'); t.className='tip'; t.textContent=explain(q);
+    const t=document.createElement('div'); t.className='tip'; t.append(explain(q));
     d.replaceChildren(p,t);
     rv.appendChild(d);
   });
@@ -2461,7 +2532,7 @@ $('retryWrong').onclick=()=>{
 $('again').onclick=()=>wasExam?startExam():begin(build());
 $('examBtn').onclick=startExam;
 examInfo();
-$('home').onclick=()=>{refreshCount();show('setup');};
+$('home').onclick=()=>{examInfo();refreshCount();show('setup');};
 // ----- Xuất / nhập tiến độ -----
 $('expBtn').onclick=()=>{
   const data={};
@@ -2487,6 +2558,14 @@ $('impFile').onchange=e=>{
   r.readAsText(f); e.target.value='';
 };
 restoreSession();
+// Trình duyệt chỉ cho bật toàn màn hình sau một thao tác của người dùng: bật ở lần bấm đầu tiên
+function goFull(e){
+  if(e.target.closest && e.target.closest('#impBtn,#impFile,#expBtn')) return;
+  document.removeEventListener('click',goFull,true);
+  const el=document.documentElement, f=el.requestFullscreen||el.webkitRequestFullscreen;
+  if(f && !document.fullscreenElement){ try{ const r=f.call(el); if(r&&r.catch) r.catch(()=>{}); }catch(err){} }
+}
+document.addEventListener('click',goFull,true);
 </script>
 </body>
 </html>
