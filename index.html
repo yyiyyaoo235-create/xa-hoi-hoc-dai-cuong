@@ -73,6 +73,12 @@ summary{cursor:pointer}
 .rev .tip{margin:6px 0 0}
 button.star{padding:5px 12px;font-size:.85rem;border-width:1px;margin:0 0 10px 8px;vertical-align:top}
 button.star.on{background:#f5b301;border-color:#f5b301;color:#3a2a00}
+.tip{white-space:pre-line}
+#grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(40px,1fr));gap:6px;margin-bottom:14px}
+#grid.hide{display:none}
+#grid button{padding:6px 0;border-width:1px;border-color:var(--line)}
+#grid button.done{background:var(--sel);border-color:var(--accent)}
+#grid button.cur{outline:2px solid var(--ink)}
 </style>
 </head>
 <body>
@@ -100,6 +106,7 @@ button.star.on{background:#f5b301;border-color:#f5b301;color:#3a2a00}
       <label class="opt"><input type="checkbox" id="instant" checked> Hiện đáp án đúng ngay sau mỗi câu (tắt = chế độ thi thử, xem kết quả ở cuối)</label>
     </div>
   </div>
+  <div class="card"><h2>Thi thử: 60 câu trong 60 phút</h2><p class="stat">Đề rút từ các phần đang chọn, không lặp câu với đề trước. Đáp án và giải thích hiện sau khi nộp.</p><button class="primary" id="examBtn">Tạo đề mới và bắt đầu</button> <span class="stat" id="examInfo"></span></div>
   <button class="primary" id="start" style="width:100%;padding:14px">Bắt đầu làm bài</button>
   <details class="card pick"><summary>Chọn phần ôn tập <span id="secN"></span></summary><div class="tools"><button class="sm" id="selAll">Chọn tất cả</button><button class="sm" id="selNone">Bỏ chọn tất cả</button></div><div class="secs" id="secs"></div></details>
   <p class="stat" id="stat"></p>
@@ -121,6 +128,7 @@ button.star.on{background:#f5b301;border-color:#f5b301;color:#3a2a00}
     <div class="fb hide" id="fb"></div>
     <div class="tip hide" id="tip"></div>
   </div>
+  <div id="grid" class="hide"></div>
   <div class="nav">
     <button id="prev">← Câu trước</button>
     <button class="primary" id="next">Câu tiếp →</button>
@@ -2195,7 +2203,7 @@ function saveSession(){
   try{
     if(!pool.length){ localStorage.removeItem(SESSION_KEY); return; }
     localStorage.setItem(SESSION_KEY, JSON.stringify({
-      cur, instant,
+      cur, instant, endAt,
       qs: pool.map(q=>({id:q.id, order:q.order, pick:q.pick}))
     }));
   }catch(e){}
@@ -2213,9 +2221,125 @@ function restoreSession(){
       list.push({...q, sec:si, id:r.id, no:q.n??(qi+1), order:r.order, pick:r.pick});
     }
     pool=list; cur=Math.min(d.cur||0,pool.length-1); instant=!!d.instant;
-    show('quiz'); render();
+    endAt=d.endAt||0; if(endAt){hintsOn=false;}
+    show('quiz'); render(); if(endAt) startTimer();
     return true;
   }catch(e){ return false; }
+}
+
+// ----- Khung hiểu bản chất: hiện khi câu hỏi đụng các khái niệm dễ lẫn -----
+const CORE=[
+[['vai trò kỳ vọng','vai trò kì vọng','vai trò chủ quan','vai trò thực tiễn','vai trò thực tế'],`Một vai trò, nhìn từ 3 phía (ví dụ giáo viên):
+• Kỳ vọng: xã hội MONG cô giảng dễ hiểu, công bằng.
+• Chủ quan: cô TỰ NGHĨ mình dạy hay.
+• Thực tiễn: học sinh, người thụ hưởng, đánh giá KẾT QUẢ thật.
+Mẹo: hỏi "ai đang nhìn?".`],
+[['vị thế gán','vị thế đạt được','vị thế có sẵn','vị thế tự nhiên'],`Hỏi: có phải tự nỗ lực mới có không?
+• Gán cho (có sẵn): giới tính, tuổi, dân tộc. Không chọn cũng có.
+• Đạt được: bác sĩ, sinh viên. Phải học, làm mới có.`],
+[['xung đột vai trò','căng thẳng vai trò','xung đột vai'],`• Xung đột vai trò: NHIỀU vai đòi hỏi ngược nhau (vừa phải họp, vừa phải đón con).
+• Căng thẳng vai trò: MỘT vai có nhiều yêu cầu khó cùng đáp ứng (giáo viên vừa phải nghiêm, vừa phải gần gũi).`],
+[['sơ cấp','thứ cấp'],`Phân biệt theo độ gần gũi và thứ tự:
+• Sơ cấp: gần, tình cảm, trực tiếp, là gốc (gia đình, bạn thân).
+• Thứ cấp: vì công việc, mục tiêu, theo quy định (lớp học phần, công ty).`],
+[['bắt chước','đóng vai','trò chơi'],`Mead: trẻ tăng dần khả năng đặt mình vào người khác.
+• Bắt chước: làm y theo, chưa hiểu.
+• Đóng vai: hiểu MỘT người (giả làm mẹ).
+• Trò chơi: tính đến NHIỀU vai và luật (đá bóng).`],
+[['cơ học','hữu cơ'],`Durkheim: cái gì giữ người ta lại với nhau?
+• Cơ học: GIỐNG nhau (làng truyền thống, ai cũng làm ruộng, chung niềm tin).
+• Hữu cơ: KHÁC nhau nên cần nhau (xã hội phân công: bác sĩ cần nông dân).`],
+[['duy lý','duy lí','truyền thống','cảm xúc','giá trị'],`Weber: hỏi "vì sao người đó làm?"
+• Duy lý công cụ: tính toán cách đạt mục đích (học để có việc).
+• Duy lý giá trị: tin điều đó đúng, dù thiệt.
+• Cảm xúc: do đang giận, đang thương.
+• Truyền thống: xưa nay vẫn làm thế.`],
+[['uy quyền','thủ lĩnh','hợp pháp','pháp lý','truyền thống'],`Weber: người ta phục tùng VÌ ĐÂU?
+• Truyền thống: xưa nay thế (vua cha truyền con nối).
+• Thủ lĩnh (cuốn hút): phẩm chất cá nhân.
+• Pháp lý: theo luật, theo chức vụ (hết chức là hết quyền).`],
+[['di động ngang','di động dọc','liên thế hệ','trong thế hệ','nội thế hệ'],`• Ngang/dọc hỏi về TẦNG: đổi chỗ cùng tầng là ngang; lên hoặc xuống tầng là dọc.
+• Liên/trong thế hệ hỏi SO VỚI AI: so với cha mẹ là liên thế hệ; so với chính mình trước đây là trong thế hệ.`],
+[['đẳng cấp','giai cấp'],`Cốt lõi là có đổi được tầng không:
+• Đẳng cấp: đóng, sinh ra ở đâu ở yên đó.
+• Giai cấp: mở hơn, chủ yếu dựa trên kinh tế, có thể lên xuống.`],
+[['chính thức','phi chính thức'],`• Chính thức: có văn bản, quy định, chức danh (nội quy, pháp luật).
+• Phi chính thức: ngầm hiểu, bằng thái độ (khen, chê, dư luận, tẩy chay).`],
+[['chức năng công khai','chức năng tiềm ẩn','phản chức năng','tiềm tàng'],`Merton: hỏi "có chủ đích không, có lợi không?"
+• Công khai: hệ quả được mong muốn (đại học dạy nghề).
+• Tiềm ẩn: không định trước (đại học là nơi gặp người yêu).
+• Phản chức năng: gây hại cho sự ổn định.`],
+[['định lượng','định tính'],`• Định lượng: hỏi BAO NHIÊU, con số, mẫu lớn, bảng hỏi.
+• Định tính: hỏi VÌ SAO, THẾ NÀO, phỏng vấn sâu, ít người.`],
+[['mô tả','giải thích','thăm dò','khám phá','dự báo'],`Theo câu hỏi nghiên cứu muốn trả lời:
+• Thăm dò: vấn đề mới, có gì đáng tìm?
+• Mô tả: nó đang như thế nào?
+• Giải thích: vì sao như vậy?
+• Dự báo: sắp tới sẽ ra sao?`],
+[['cấu trúc chức năng','xung đột','tương tác biểu trưng'],`Ba cặp kính nhìn cùng một trường học:
+• Cấu trúc chức năng: trường GIÚP xã hội ổn định thế nào?
+• Xung đột: ai được lợi, ai thiệt?
+• Tương tác biểu trưng: thầy trò gán ý nghĩa gì cho điểm số, lời nói?`]
+];
+function core(q){
+  const head=(q.q+' '+q.o[q.a]).toLowerCase(), all=(q.q+' '+q.o.join(' ')).toLowerCase();
+  let best=null,n=1;
+  CORE.forEach(([keys,text])=>{ const h=keys.filter(k=>all.includes(k)).length; if(h>n && keys.some(k=>head.includes(k))){best=text;n=h;} });
+  return best;
+}
+function explain(q){
+  const at=i=>LET[q.order.indexOf(i)]+'. '+H(q.o[i]);
+  let t='✅ Đáp án đúng: '+at(q.a);
+  if(q.pick===null) t+='\n(Bạn bỏ trống)'; else if(q.pick!==q.a) t+='\n❌ Bạn chọn nhầm: '+at(q.pick);
+  if(TIPS[q.id]) t+='\n\n💡 Vì sao: '+TIPS[q.id];
+  const c=core(q); if(c) t+='\n\n🔑 Nắm bản chất\n'+c;
+  return t;
+}
+
+// ----- Thi thử 60 câu / 60 phút, không lặp giữa các đề -----
+const USED_KEY='xhh_exam_used';
+let endAt=0, tick=null;
+const norm=q=>q.q.toLowerCase().replace(/\s+/g,' ').trim()+'|'+q.o.map(x=>x.toLowerCase().trim()).sort().join('|');
+function loadUsed(){ try{ return JSON.parse(localStorage.getItem(USED_KEY))||{keys:[],n:0}; }catch(e){ return {keys:[],n:0}; } }
+let usedMem=loadUsed();
+function examInfo(){ $('examInfo').textContent=usedMem.n?`Đã tạo ${usedMem.n} đề.`:''; }
+function buildExam(){
+  const uniq=new Map();
+  chosen().forEach(si=>DATA[si].questions.forEach((q,qi)=>{ const k=norm(q); if(!uniq.has(k)) uniq.set(k,{...q,sec:si,id:si+'-'+qi,no:q.n??(qi+1),k}); }));
+  let used=new Set(usedMem.keys);
+  const take=(list,n)=>{ // chia đều theo phần
+    const by={}; shuffle(list).forEach(q=>(by[q.sec]=by[q.sec]||[]).push(q));
+    const out=[]; while(out.length<n && Object.values(by).some(a=>a.length)) shuffle(Object.keys(by)).forEach(k=>{ if(out.length<n && by[k].length) out.push(by[k].pop()); });
+    return out;
+  };
+  let out=take([...uniq.values()].filter(q=>!used.has(q.k)),60);
+  const need=Math.min(60,uniq.size)-out.length;
+  if(need>0){
+    alert('Bạn đã làm gần hết câu trong các phần đang chọn. Bắt đầu vòng mới, câu cũ sẽ xuất hiện lại.');
+    const has=new Set(out.map(q=>q.k));
+    out=out.concat(take([...uniq.values()].filter(q=>!has.has(q.k)),need));
+    used=new Set();
+  }
+  out.forEach(q=>used.add(q.k));
+  usedMem={keys:[...used],n:usedMem.n+1};
+  try{ localStorage.setItem(USED_KEY,JSON.stringify(usedMem)); }catch(e){}
+  examInfo();
+  return shuffle(out).map(q=>({...q,order:$('shufO').checked&&!q.f?shuffle([0,1,2,3]):[0,1,2,3],pick:null}));
+}
+function stopTimer(){ clearInterval(tick); tick=null; }
+function startTimer(){
+  stopTimer();
+  tick=setInterval(()=>{ updateLive(); if(Date.now()>=endAt){ stopTimer(); alert('Hết giờ! Bài được nộp tự động.'); finish(); } },1000);
+}
+function startExam(){
+  if(!chosen().length){ alert('Hãy chọn ít nhất một phần.'); return; }
+  pool=buildExam(); cur=0; instant=false; hintsOn=false; endAt=Date.now()+3600000;
+  show('quiz'); render(); saveSession(); startTimer();
+}
+function paintGrid(){
+  const g=$('grid'); g.classList.toggle('hide',!endAt); g.innerHTML='';
+  if(!endAt) return;
+  pool.forEach((q,i)=>{ const b=document.createElement('button'); b.textContent=i+1; b.className=(q.pick!==null?'done':'')+(i===cur?' cur':''); b.onclick=()=>{cur=i;render();saveSession();}; g.appendChild(b); });
 }
 
 // ----- Bắt đầu -----
@@ -2230,6 +2354,7 @@ function build(){
   });
 }
 function begin(list){
+  stopTimer(); endAt=0;
   pool=list; cur=0; instant=$('instant').checked; hintsOn=$('hints').checked; try{localStorage.setItem('xhh_hints',hintsOn?'1':'0');}catch(e){} show('quiz'); render(); saveSession();
 }
 $('start').onclick=()=>begin(build());
@@ -2249,7 +2374,7 @@ function render(){
     b.onclick=()=>choose(oi);
     b.dataset.oi=oi; box.appendChild(b);
   });
-  paint(); paintStar();
+  paint(); paintStar(); paintGrid();
   $('prev').disabled=cur===0;
   $('next').textContent = cur===pool.length-1 ? 'Nộp bài ✓' : 'Câu tiếp →';
   updateLive();
@@ -2258,8 +2383,8 @@ function paint(){
   const q=pool[cur], fb=$('fb');
   const btns=[...$('answers').children];
   fb.className='fb hide';
-  $('tip').textContent=(/^([0-9]|1[0-4])-/.test(q.id)?'💡 Giải thích: ':'💡 Mẹo nhớ: ')+(TIPS[q.id]||'');
-  $('tip').classList.toggle('hide',!(instant && q.pick!==null && TIPS[q.id]));
+  $('tip').textContent=instant&&q.pick!==null?explain(q):'';
+  $('tip').classList.toggle('hide',!(instant && q.pick!==null));
   if(q.pick===null) { btns.forEach(b=>{b.disabled=false;b.classList.remove('ok','bad');}); return; }
   if(!instant){
     btns.forEach(b=>{b.disabled=false;b.classList.remove('ok','bad');if(+b.dataset.oi===q.pick)b.style.borderColor='var(--accent)';else b.style.borderColor='';});
@@ -2281,14 +2406,17 @@ function choose(oi){
   if(instant && q.pick!==null) return;
   q.pick=oi;
   if(instant) record([q]);
-  paint(); updateLive(); saveSession();
+  paint(); paintGrid(); updateLive(); saveSession();
 }
 function updateLive(){
   const done=pool.filter(q=>q.pick!==null).length;
   if(instant){
     const ok=pool.filter(q=>q.pick!==null&&q.pick===q.a).length;
     $('live').textContent=`Đúng ${ok}/${done}`;
-  } else $('live').textContent=`Đã trả lời ${done}/${pool.length}`;
+  } else {
+    const left=Math.max(0,Math.ceil((endAt-Date.now())/1000));
+    $('live').textContent=(endAt?`⏱ ${Math.floor(left/60)}:${String(left%60).padStart(2,'0')} · `:'')+`Đã trả lời ${done}/${pool.length}`;
+  }
 }
 $('prev').onclick=()=>{ if(cur>0){cur--;render();saveSession();} };
 $('next').onclick=()=>{
@@ -2297,10 +2425,12 @@ $('next').onclick=()=>{
   if(left && !confirm(`Bạn còn ${left} câu chưa trả lời. Vẫn nộp bài?`)) return;
   finish();
 };
-$('quit').onclick=()=>{ if(confirm('Thoát và bỏ bài đang làm?')) {clearSession();refreshCount();show('setup');} };
+$('quit').onclick=()=>{ if(confirm('Thoát và bỏ bài đang làm?')) {stopTimer();endAt=0;clearSession();refreshCount();show('setup');} };
 
 // ----- Kết quả -----
+let wasExam=false;
 function finish(){
+  wasExam=!!endAt; stopTimer(); endAt=0;
   clearSession();
   if(!instant) record(pool.filter(q=>q.pick!==null));
   const ok=pool.filter(q=>q.pick===q.a).length, n=pool.length;
@@ -2318,7 +2448,8 @@ function finish(){
     y.textContent='Bạn chọn: '+(q.pick===null?'(bỏ trống)':H(q.o[q.pick]));
     const c=document.createElement('p'); c.className='c'; c.textContent='Đáp án đúng: '+H(q.o[q.a]);
     d.append(p,y,c);
-    if(TIPS[q.id]){ const t=document.createElement('p'); t.className='tip'; t.textContent=(/^([0-9]|1[0-4])-/.test(q.id)?'💡 Giải thích: ':'💡 Mẹo nhớ: ')+TIPS[q.id]; d.appendChild(t); }
+    const t=document.createElement('p'); t.className='tip'; t.textContent=explain(q);
+    d.replaceChildren(p,t);
     rv.appendChild(d);
   });
   show('result');
@@ -2327,7 +2458,9 @@ $('retryWrong').onclick=()=>{
   const w=pool.filter(q=>q.pick!==q.a).map(q=>({...q,pick:null,order:$('shufO').checked&&!q.f?shuffle([0,1,2,3]):q.order}));
   begin($('shufQ').checked?shuffle(w):w);
 };
-$('again').onclick=()=>begin(build());
+$('again').onclick=()=>wasExam?startExam():begin(build());
+$('examBtn').onclick=startExam;
+examInfo();
 $('home').onclick=()=>{refreshCount();show('setup');};
 // ----- Xuất / nhập tiến độ -----
 $('expBtn').onclick=()=>{
